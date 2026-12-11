@@ -130,6 +130,46 @@ export function mainMin(workDate: string, rawStart: Date, mainEnd: Date, dayType
   return Math.max(0, total);
 }
 
+export function isWeekendDate(workDate: string): boolean {
+  const day = new Date(`${workDate}T12:00:00`).getDay();
+  return day === 0 || day === 6;
+}
+
+/**
+ * 주말 체류시간 기준 휴게시간 (근로기준법 제54조).
+ * 4시간 이상 30분, 8시간 이상 1시간, 이후 4시간마다 30분 추가.
+ */
+export function weekendBreakMinutes(stayMin: number): number {
+  return Math.floor(Math.max(0, stayMin) / WorkPolicy.WEEKEND_BREAK_BLOCK_MIN) * WorkPolicy.WEEKEND_BREAK_PER_BLOCK;
+}
+
+export function weekendExtraSplit(
+  workDate: string,
+  otStart: Date,
+  otEnd: Date,
+): { extra1: number; extra2: number; extraTotal: number } {
+  const rawMin = Math.max(0, minutesBetween(otStart, otEnd));
+  const netMin = Math.max(0, rawMin - weekendBreakMinutes(rawMin));
+  const extraTotal = Math.floor(netMin / 10) * 10;
+  if (extraTotal === 0) {
+    return { extra1: 0, extra2: 0, extraTotal: 0 };
+  }
+
+  const split = atTime(workDate, WorkPolicy.OT_SPLIT);
+  let extra1 = 0;
+  let extra2 = 0;
+
+  if (otEnd.getTime() > split.getTime()) {
+    const extra2Start = otStart.getTime() > split.getTime() ? otStart : split;
+    extra2 = Math.min(extraTotal, Math.floor(minutesBetween(extra2Start, otEnd) / 10) * 10);
+    extra1 = extraTotal - extra2;
+  } else {
+    extra1 = extraTotal;
+  }
+
+  return { extra1, extra2, extraTotal };
+}
+
 export function extraSplit(
   workDate: string,
   otStart: Date,
@@ -186,18 +226,8 @@ export function coreEndAt(workDate: string): Date {
   return atTime(workDate, WorkPolicy.CORE_END);
 }
 
-/** 코어타임 종료 + 야근 휴게시간 (예: 17:00) */
-export function otThresholdAt(workDate: string): Date {
-  return addMinutes(coreEndAt(workDate), WorkPolicy.BREAK_OVER);
-}
-
 export function isBeforeCore(mainEnd: Date, workDate: string): boolean {
   return mainEnd.getTime() < coreEndAt(workDate).getTime();
-}
-
-/** 퇴근 시 야근을 취소해야 하는지 (코어타임+휴게 17:00 이하) */
-export function shouldCancelOt(workDate: string, checkoutAt: Date): boolean {
-  return checkoutAt.getTime() <= otThresholdAt(workDate).getTime();
 }
 
 export function syncFromMainEnd(workDate: string, mainEnd: string): { mainEnd: string; otStart: string } {
@@ -449,7 +479,8 @@ export function buildOtReport(
   const weekLabel = `${report.header.reportMonth}월 ${report.header.weekNum}주차`;
   const titleLine = "아래와 같이 시간외근무 실적을 보고드립니다.";
 
-  const rows = report.days.flatMap((day) => {
+  const allDays = [...report.days, ...(report.weekendDays ?? [])];
+  const rows = allDays.flatMap((day) => {
     const context = resolveOtDayContext(day, options);
     return buildRowsForDay(day.workDate, weekLabel, context);
   });

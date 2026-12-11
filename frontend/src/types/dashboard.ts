@@ -64,6 +64,7 @@ export interface WeekReport {
   weekEnd: string;
   summary: WeekSummary;
   days: WeekDay[];
+  weekendDays: WeekDay[];
   header: ReportHeader;
 }
 

@@ -18,7 +18,7 @@ import { isDayOff, isShortWork } from "../utils/dayType";
 import { localDateKey } from "../utils/localDate";
 import { avgPerDay, remainDays } from "../utils/main";
 import { isOfflineSession, markOffline } from "../utils/offlineGate";
-import { isBeforeCore, shouldCancelOt, syncFromMainEnd, syncFromOtStart } from "../utils/ot";
+import { isWeekendDate, syncFromMainEnd, syncFromOtStart } from "../utils/ot";
 import { copyText } from "../utils/reportClipboard";
 import { compareHm, formatNowHm, hhmmToDateTime } from "../utils/time";
 import { withCalc, withOtRecalc } from "../utils/timeCalculator";
@@ -50,6 +50,7 @@ function emptyWeekReport(): WeekReport {
       daysAfter: 5,
     },
     days: [],
+    weekendDays: [],
     header: {
       department: "",
       team: "",
@@ -383,6 +384,38 @@ export function useDashboard(userId: number) {
     void copyText(`출근보고 ${toApiHm()}`);
     await runAction(async () => {
       const today = localDateKey();
+      if (isWeekendDate(today)) {
+        const otStart = hhmmToDateTime(today, toApiHm());
+        const work: Work = {
+          ...state.value.todayWork,
+          workDate: today,
+          dayType: "NOM",
+          isOt: true,
+          otStart,
+        };
+        const patch: WorkPatch = {
+          workDate: today,
+          dayType: "NOM",
+          isOt: true,
+          otStart,
+          remark: remarkForApi(state.value.todayWork),
+        };
+        const updated = await applyWorkWrite(() => patchWork(userId, patch), work, {
+          op: "patch",
+          workDate: today,
+          body: patch,
+        });
+        if (isCurrentWeek.value) {
+          await refreshWeek(updated);
+        } else {
+          state.value.todayWork = updated;
+          state.value.todayStatus = statusOf(updated);
+        }
+        isActTimeManual.value = false;
+        isActTimeLocked.value = false;
+        syncActTime(new Date());
+        return;
+      }
       const rawStart = hhmmToDateTime(today, toApiHm());
       let work: Work = {
         ...state.value.todayWork,
@@ -434,8 +467,40 @@ export function useDashboard(userId: number) {
     void copyText(`퇴근보고 ${toApiHm()}`);
     await runAction(async () => {
       const today = localDateKey();
+      if (isWeekendDate(today)) {
+        const otEnd = hhmmToDateTime(today, toApiHm());
+        const work: Work = {
+          ...state.value.todayWork,
+          workDate: today,
+          dayType: "NOM",
+          isOt: true,
+          otEnd,
+        };
+        const patch: WorkPatch = {
+          workDate: today,
+          dayType: "NOM",
+          isOt: true,
+          otEnd,
+          remark: remarkForApi(state.value.todayWork),
+        };
+        const updated = await applyWorkWrite(() => patchWork(userId, patch), work, {
+          op: "patch",
+          workDate: today,
+          body: patch,
+        });
+        if (isCurrentWeek.value) {
+          await refreshWeek(updated);
+        } else {
+          state.value.todayWork = updated;
+          state.value.todayStatus = statusOf(updated);
+        }
+        isActTimeManual.value = false;
+        isActTimeLocked.value = false;
+        syncActTime(new Date());
+        return;
+      }
       const rawEnd = hhmmToDateTime(today, toApiHm());
-      const { work, cancelled: otCancelled } = otOnCheckout({ ...state.value.todayWork, rawEnd }, rawEnd!);
+      const { work, cancelled } = otOnCheckout({ ...state.value.todayWork, rawEnd }, rawEnd!);
 
       const patch = toWorkPatch(work, { rawEnd });
       const updated = await applyWorkWrite(() => checkOut(userId, patch), work, {
@@ -443,8 +508,8 @@ export function useDashboard(userId: number) {
         workDate: today,
         body: patch,
       });
-      if (otCancelled) {
-        showToast("코어타임 종료 이전이라 야근이 취소되었습니다.");
+      if (cancelled) {
+        showToast(OT_MAIN_SHORT_TOAST);
       }
       if (isCurrentWeek.value) {
         await refreshWeek(updated);
@@ -572,9 +637,12 @@ export function useDashboard(userId: number) {
         throw new Error(`오후반차는 ${WorkPolicy.HALF_DAY_HHMM} 이후에만 퇴근할 수 있습니다.`);
       }
       const rawEnd = hhmmToDateTime(workDate, hhmm);
-      const { work } = otOnCheckout({ ...existing, rawEnd }, rawEnd!);
+      const { work, cancelled } = otOnCheckout({ ...existing, rawEnd }, rawEnd!);
       const patch = toWorkPatch(work, { rawEnd, workDate });
       const updated = await applyWorkWrite(() => checkOut(userId, patch), work, { op: "out", workDate, body: patch });
+      if (cancelled) {
+        showToast(OT_MAIN_SHORT_TOAST);
+      }
       await afterWeekEdit(updated);
     });
   }
@@ -600,10 +668,77 @@ export function useDashboard(userId: number) {
     });
   }
 
+  async function addWeekendOt(workDate: string) {
+    await runAction(async () => {
+      const existing = await fetchWork(userId, workDate);
+      const work: Work = {
+        ...existing,
+        workDate,
+        dayType: "NOM",
+        isOt: true,
+      };
+      const patch: WorkPatch = {
+        workDate,
+        dayType: "NOM",
+        isOt: true,
+      };
+      const updated = await applyWorkWrite(() => patchWork(userId, patch), work, {
+        op: "patch",
+        workDate,
+        body: patch,
+      });
+      await afterWeekEdit(updated);
+    });
+  }
+
+  async function deleteWeekendOt(workDate: string) {
+    await runAction(async () => {
+      const existing = await fetchWork(userId, workDate);
+      const work: Work = {
+        ...existing,
+        isOt: false,
+        otStart: null,
+        otEnd: null,
+        remark: null,
+      };
+      const patch: WorkPatch = {
+        workDate,
+        dayType: "NOM",
+        isOt: false,
+        remark: null,
+        clearOtStart: true,
+        clearOtEnd: true,
+      };
+      const updated = await applyWorkWrite(() => patchWork(userId, patch), work, {
+        op: "patch",
+        workDate,
+        body: patch,
+      });
+      await afterWeekEdit(updated);
+    });
+  }
+
   async function setWeekOtStart(workDate: string, hhmm: string) {
     await runAction(async () => {
       const existing = await fetchWork(userId, workDate);
       const otStart = hhmmToDateTime(workDate, hhmm);
+      if (isWeekendDate(workDate)) {
+        const work: Work = { ...existing, workDate, dayType: "NOM", isOt: true, otStart };
+        const patch: WorkPatch = {
+          workDate,
+          dayType: "NOM",
+          isOt: true,
+          otStart,
+          remark: remarkForApi(existing),
+        };
+        const updated = await applyWorkWrite(() => patchWork(userId, patch), work, {
+          op: "patch",
+          workDate,
+          body: patch,
+        });
+        await afterWeekEdit(updated);
+        return;
+      }
       const work = withOtRecalc({ ...existing, otStart }, "ot_start", {
         otStart,
       });
@@ -621,6 +756,23 @@ export function useDashboard(userId: number) {
     await runAction(async () => {
       const existing = await fetchWork(userId, workDate);
       const otEnd = hhmmToDateTime(workDate, hhmm);
+      if (isWeekendDate(workDate)) {
+        const work: Work = { ...existing, workDate, dayType: "NOM", isOt: true, otEnd };
+        const patch: WorkPatch = {
+          workDate,
+          dayType: "NOM",
+          isOt: true,
+          otEnd,
+          remark: remarkForApi(existing),
+        };
+        const updated = await applyWorkWrite(() => patchWork(userId, patch), work, {
+          op: "patch",
+          workDate,
+          body: patch,
+        });
+        await afterWeekEdit(updated);
+        return;
+      }
       const work = withOtRecalc({ ...existing, otEnd }, "ot_end", { otEnd });
       const patch = toWorkPatch(work, { workDate });
       const updated = await applyWorkWrite(() => patchWork(userId, patch), work, {
@@ -865,31 +1017,23 @@ export function useDashboard(userId: number) {
     clearWeekOtStart,
     clearWeekOtEnd,
     saveWeekSettings,
+    addWeekendOt,
+    deleteWeekendOt,
   };
 }
+
+const OT_MAIN_SHORT_TOAST = "일반근무가 8시간 미만이라 야근이 취소되었습니다.";
 
 function otOnCheckout(work: Work, rawEnd: string): { work: Work; cancelled: boolean } {
   if (!work.isOt) {
     return { work: { ...work, rawEnd }, cancelled: false };
   }
 
-  const checkoutAt = new Date(rawEnd.replace(" ", "T"));
-  if (shouldCancelOt(work.workDate, checkoutAt)) {
-    const next = { ...work, rawEnd, isOt: false };
-    return { work: clearAnchors(next), cancelled: true };
-  }
-
-  let next = withOtRecalc({ ...work, rawEnd }, "raw_end");
+  const next = withOtRecalc({ ...work, rawEnd }, "raw_end");
   const calc = withCalc({ ...next, rawEnd });
-  const mainEndDt = calc.mainEnd ? new Date(calc.mainEnd.replace(" ", "T")) : null;
-  const hasExtra = calc.extra1 + calc.extra2 > 0;
-  const eligible = mainEndDt != null && !isBeforeCore(mainEndDt, work.workDate) && calc.otStart != null;
-
-  if (!eligible || !hasExtra) {
-    next = { ...next, rawEnd, isOt: false };
-    return { work: clearAnchors(next), cancelled: true };
+  if (calc.main < WorkPolicy.STD_WORK) {
+    return { work: clearAnchors({ ...next, rawEnd, isOt: false }), cancelled: true };
   }
-
   return { work: next, cancelled: false };
 }
 
@@ -897,6 +1041,7 @@ function otOnCheckout(work: Work, rawEnd: string): { work: Work; cancelled: bool
 function toSettingsPatch(work: Work, override: WorkPatch = {}): WorkPatch {
   const { mainEnd: _mainEnd, otStart: _otStart, otEnd: _otEnd, ...safeOverride } = override;
   const hasCheckout = Boolean(safeOverride.rawEnd ?? work.rawEnd);
+  const isWeekend = isWeekendDate(safeOverride.workDate ?? work.workDate);
   const lateIn = safeOverride.lateIn !== undefined ? safeOverride.lateIn : (work.lateIn ?? null);
   const earlyOut = safeOverride.earlyOut !== undefined ? safeOverride.earlyOut : (work.earlyOut ?? null);
   return {
@@ -908,7 +1053,7 @@ function toSettingsPatch(work: Work, override: WorkPatch = {}): WorkPatch {
     earlyOut,
     clearLateIn: !lateIn,
     clearEarlyOut: !earlyOut,
-    ...(hasCheckout
+    ...(hasCheckout || isWeekend
       ? {}
       : {
           clearMainEnd: true,
@@ -967,6 +1112,15 @@ function remarkForApi(work: Work): string | null {
 }
 
 function statusOf(work: Work): TodayStatus {
+  if (isWeekendDate(work.workDate)) {
+    if (work.otEnd) {
+      return "DONE";
+    }
+    if (work.otStart) {
+      return "WORKING";
+    }
+    return "BEFORE_CHECK_IN";
+  }
   if (work.rawEnd) {
     return "DONE";
   }

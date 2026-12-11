@@ -7,6 +7,8 @@ export const WorkPolicy = {
   BREAK_BASE: 60,
   BREAK_MAIN: 0,
   BREAK_OVER: 60,
+  WEEKEND_BREAK_BLOCK_MIN: 240,
+  WEEKEND_BREAK_PER_BLOCK: 30,
   STD_START: { hour: 9, minute: 0 },
   STD_END: { hour: 18, minute: 0 },
   CORE_START: { hour: 10, minute: 0 },
