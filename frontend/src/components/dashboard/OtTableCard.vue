@@ -6,7 +6,7 @@ import { useDaySettingsDraft } from "../../composables/useDaySettingsDraft";
 import type { DayType, WeekDay } from "../../types/dashboard";
 import { isDayOff } from "../../utils/dayType";
 import { formatHm, formatMinutes } from "../../utils/time";
-import { dayExtraTotal, dayExtra, type DayExtra } from "../../utils/ot";
+import { dayExtraTotal, dayExtra, isWeekendDate, type DayExtra } from "../../utils/ot";
 
 interface TodayOtContext {
   extra1: number;
@@ -79,9 +79,10 @@ const displayDays = computed(() =>
     const otStart = useLive ? (props.otCtx?.otStart ?? day.otStart) : day.otStart;
     const otEnd = useLive ? (props.otCtx?.otEnd ?? day.otEnd) : day.otEnd;
 
-    const otStartPreview = hasOt && !day.rawEnd && Boolean(otStart);
-    const otEndPreview = hasOt && !day.rawEnd && Boolean(otEnd);
-    const durationPreview = hasOt && !day.rawEnd && totalExtra > 0;
+    const isWeekend = isWeekendDate(day.workDate);
+    const otStartPreview = !isWeekend && hasOt && !day.rawEnd && Boolean(otStart);
+    const otEndPreview = !isWeekend && hasOt && !day.rawEnd && Boolean(otEnd);
+    const durationPreview = !isWeekend && hasOt && !day.rawEnd && totalExtra > 0;
 
     return {
       ...day,
@@ -176,9 +177,16 @@ function saveDaySettings() {
   closeDayTypeSheet();
 }
 
-const settingsTitle = computed(() =>
-  dayTypeEditDay.value ? `${dayTypeEditDay.value.weekdayLabel}요일 · 근무 설정` : "근무 설정",
-);
+const isWeekendSettings = computed(() => Boolean(dayTypeEditDay.value && isWeekendDate(dayTypeEditDay.value.workDate)));
+
+const settingsTitle = computed(() => {
+  if (!dayTypeEditDay.value) {
+    return "근무 설정";
+  }
+  return isWeekendSettings.value
+    ? `${dayTypeEditDay.value.weekdayLabel}요일 · 근무내역`
+    : `${dayTypeEditDay.value.weekdayLabel}요일 · 근무 설정`;
+});
 </script>
 
 <template>
@@ -238,6 +246,7 @@ const settingsTitle = computed(() =>
     <SettingPicker
       v-model:open="isDayTypeSheetOpen"
       :title="settingsTitle"
+      :weekend-only="isWeekendSettings"
       :day-type="dayTypeDraft"
       :is-ot="otDraft"
       :remark="remarkDraft"

@@ -28,6 +28,7 @@ import { markPatchSeen, resolvePatchNote } from "../utils/patchNotes";
 import type { PatchNote } from "../types/patchNotes";
 
 const WeekPreviewSheet = defineAsyncComponent(() => import("../components/dashboard/WeekPreviewSheet.vue"));
+const WeekendOtSheet = defineAsyncComponent(() => import("../components/dashboard/WeekendOtSheet.vue"));
 
 const authStore = useAuthStore();
 const bootStore = useBootStore();
@@ -61,6 +62,8 @@ const {
   clearWeekOtStart,
   clearWeekOtEnd,
   saveWeekSettings,
+  addWeekendOt,
+  deleteWeekendOt,
   shiftWeek,
   goToThisWeek,
   loadDashboard,
@@ -68,6 +71,7 @@ const {
 
 const isProfileOpen = ref(false);
 const isWeekPreviewOpen = ref(false);
+const isWeekendOtOpen = ref(false);
 const mobileWorkTab = ref<WorkTab>(readMobileWorkTab(userId));
 const activeNote = ref<PatchNote | null>(null);
 const hasCheckedPatch = ref(false);
@@ -346,6 +350,7 @@ onBeforeUnmount(() => {
         <MainSummaryCard :summary="workSummary" :is-current-week="isCurrentWeek" @open-preview="openWeekPreview" />
         <MainTable
           :days="state.weeklyReport.days"
+          :weekend-days="state.weeklyReport.weekendDays"
           :today-work-date="todayHighlight"
           :today-main-min="todayMainMin"
           :today-main-end="todayLiveWork.mainEnd ?? null"
@@ -369,9 +374,9 @@ onBeforeUnmount(() => {
           <h2 class="dashboard-table-heading">시간외 근무</h2>
           <ReportCopyButton :disabled="!hasOtRows" @copy="copyOtReport" />
         </div>
-        <OtSummaryCard :summary="workSummary" />
+        <OtSummaryCard :summary="workSummary" @open-weekend="isWeekendOtOpen = true" />
         <OtTableCard
-          :days="state.weeklyReport.days"
+          :days="[...state.weeklyReport.days, ...state.weeklyReport.weekendDays]"
           :today-work-date="todayHighlight"
           :today-extra="todayExtra"
           :ot-ctx="otCtx"
@@ -403,6 +408,14 @@ onBeforeUnmount(() => {
           :is-live-today="isCurrentWeek"
         />
       </div>
+
+      <WeekendOtSheet
+        v-model:open="isWeekendOtOpen"
+        :week-start="state.weeklyReport.weekStart"
+        :weekend-days="state.weeklyReport.weekendDays"
+        @add="addWeekendOt"
+        @delete="deleteWeekendOt"
+      />
 
       <PunchCard
         class="dashboard-punch-card"

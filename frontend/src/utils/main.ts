@@ -1,16 +1,16 @@
 import type { DayType, WeekDay, WeekReport, ReportHeader, Work } from "../types/dashboard";
 import { dayTypeLabel, isDayOff, isShortWork, workCellLabel } from "./dayType";
 import { localDateKey } from "./localDate";
-import { sumExtra1, sumExtra2, type DayExtra } from "./ot";
+import { sumExtra1, sumExtra2, weekendExtraSplit, type DayExtra } from "./ot";
 import { EMPTY_CELL } from "./reportClipboard";
 import { withCalc } from "./timeCalculator";
-import { formatHm, formatMinutes } from "./time";
+import { formatHm, formatMinutes, parseDateTime } from "./time";
 import { mondayOfDateKey, reportMonthOfWeek, shiftDateKey, weekNumberInMonth } from "./weekNav";
 import { WorkPolicy } from "./workPolicy";
 
 // --- Builder ---
 
-const WEEKDAY_LABELS = ["", "월", "화", "수", "목", "금"];
+const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
 export interface WeekApiRsp {
   weekStart: string;
@@ -34,6 +34,7 @@ export function buildWeekReport(
   const recordMap = new Map(payload.records.map((record) => [record.workDate, record]));
 
   const days: WeekDay[] = [];
+  const weekendDays: WeekDay[] = [];
   let mainMin = 0;
   let baseMin = 0;
 
@@ -44,6 +45,27 @@ export function buildWeekReport(
     days.push(toDayRow(workDate, calculated));
     mainMin += calculated.main;
     baseMin += calculated.base ?? WorkPolicy.STD_WORK;
+  }
+
+  for (let offset = 5; offset < 7; offset++) {
+    const workDate = shiftDateKey(weekStart, offset);
+    const raw = recordMap.get(workDate);
+    if (!raw || !raw.isOt) {
+      continue;
+    }
+    const otStartDt = parseDateTime(raw.otStart);
+    const otEndDt = parseDateTime(raw.otEnd);
+    const split =
+      otStartDt && otEndDt ? weekendExtraSplit(workDate, otStartDt, otEndDt) : { extra1: 0, extra2: 0, extraTotal: 0 };
+    weekendDays.push(
+      toDayRow(workDate, {
+        ...raw,
+        base: 0,
+        main: 0,
+        extra1: split.extra1,
+        extra2: split.extra2,
+      }),
+    );
   }
 
   const remMin = Math.max(baseMin - mainMin, 0);
@@ -61,6 +83,7 @@ export function buildWeekReport(
       daysAfter: daysAfterCount,
     },
     days,
+    weekendDays,
     header: buildHeader(payload, weekStart),
   };
 }
@@ -249,8 +272,9 @@ export function mainSummary(input: SummaryIn): SummaryOut {
   const avgPerDayMin = isLiveToday ? avgPerDay(weekRemMin, daysAfterCount) : weeklyReport.summary.avgPerDayMin;
 
   const todayExtra = isLiveToday ? input.todayExtra : undefined;
-  const weekExtra1 = sumExtra1(weeklyReport.days, todayDate, todayExtra);
-  const weekExtra2 = sumExtra2(weeklyReport.days, todayDate, todayExtra);
+  const allOtDays = [...weeklyReport.days, ...(weeklyReport.weekendDays ?? [])];
+  const weekExtra1 = sumExtra1(allOtDays, todayDate, todayExtra);
+  const weekExtra2 = sumExtra2(allOtDays, todayDate, todayExtra);
 
   return {
     todayMainMin,

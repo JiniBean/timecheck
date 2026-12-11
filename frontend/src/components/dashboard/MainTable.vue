@@ -11,6 +11,7 @@ import { WorkPolicy, hmOf } from "../../utils/workPolicy";
 
 const props = defineProps<{
   days: WeekDay[];
+  weekendDays?: WeekDay[];
   todayWorkDate: string;
   todayMainMin: number;
   todayMainEnd?: string | null;
@@ -260,6 +261,15 @@ const settingsTitle = computed(() =>
                 {{ dayTypeCellLabel(day.dayType, day.earlyOut, day.lateIn) }}
               </span>
             </td>
+          </tr>
+          <tr v-for="day in weekendDays ?? []" :key="day.workDate" class="row-weekend-empty">
+            <th scope="row" class="cell-disabled">
+              {{ day.weekdayLabel }}<span class="day-md">({{ formatMonthDay(day.workDate) }})</span>
+            </th>
+            <td class="cell-disabled">-</td>
+            <td class="cell-disabled">-</td>
+            <td class="cell-disabled">-</td>
+            <td class="cell-disabled">-</td>
           </tr>
         </tbody>
       </table>

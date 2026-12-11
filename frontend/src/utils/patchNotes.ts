@@ -6,6 +6,16 @@ export const SEEN_PATCH_SCOPE = "seen-patch";
 /** 최신 항목이 배열 첫 번째. version은 앱 버전 단일 소스. */
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "0.0.6",
+    date: "2026-12-11",
+    title: "주말 시간외근무",
+    items: [
+      "시간외근무 요약카드를 누르면 토·일 근무를 추가할 수 있어요.",
+      "주말에 출근·퇴근 버튼을 누르면 시간외근무로 기록돼요.",
+      "주말 휴게시간은 4시간마다 30분씩 차감돼요.",
+    ],
+  },
+  {
     version: "0.0.5",
     date: "2026-10-22",
     title: "오프라인 근무 기록",

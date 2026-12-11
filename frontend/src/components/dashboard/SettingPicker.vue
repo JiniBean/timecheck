@@ -16,6 +16,7 @@ const props = defineProps<{
   remark: string | null;
   lateIn: string | null;
   earlyOut: string | null;
+  weekendOnly?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -49,7 +50,7 @@ const remarkMode = computed(() => {
   return null;
 });
 
-const showRemarkField = computed(() => remarkMode.value !== null);
+const showRemarkField = computed(() => Boolean(props.weekendOnly) || remarkMode.value !== null);
 
 const remarkFieldLabel = computed(() => {
   if (remarkMode.value === "hol") {
@@ -140,7 +141,7 @@ useDialogKeyboard({
       <div class="panel" @click.stop>
         <p class="title">{{ title }}</p>
         <div class="body">
-          <div class="options">
+          <div v-if="!weekendOnly" class="options">
             <button
               v-for="option in DAY_TYPE_OPTIONS"
               :key="option.value"
@@ -171,7 +172,7 @@ useDialogKeyboard({
             </button>
           </div>
 
-          <label class="field">
+          <label v-if="!weekendOnly" class="field">
             <span class="field-label">야근</span>
             <button type="button" class="button button-soft toggle" :disabled="!canToggleOt" @click="emit('toggleOt')">
               {{ isOt ? "ON" : "OFF" }}

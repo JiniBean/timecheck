@@ -6,10 +6,12 @@ import {
   autoOtAnchors,
   elapsedMainMin,
   extraSplit,
+  isWeekendDate,
   mainMin,
   recalcOtAnchors,
   otPreview,
   truncateToMinute,
+  weekendExtraSplit,
   type OtRecalcTrigger,
 } from "./ot";
 
@@ -163,6 +165,34 @@ export function withOtRecalc(
 
 export function calcResult(work: Work, asOf?: Date): CalcResult {
   const input = toCalcInput(work);
+  if (isWeekendDate(input.workDate)) {
+    if (!input.isOt) {
+      return {
+        base: 0,
+        main: 0,
+        extra1: 0,
+        extra2: 0,
+        otStart: null,
+        otEnd: null,
+        mainEnd: null,
+      };
+    }
+    const otStartDt = parseDateTime(input.otStart ?? null);
+    const otEndDt = parseDateTime(input.otEnd ?? null);
+    const split =
+      otStartDt && otEndDt
+        ? weekendExtraSplit(input.workDate, otStartDt, otEndDt)
+        : { extra1: 0, extra2: 0, extraTotal: 0 };
+    return {
+      base: 0,
+      main: 0,
+      extra1: split.extra1,
+      extra2: split.extra2,
+      otStart: input.otStart ?? null,
+      otEnd: input.otEnd ?? null,
+      mainEnd: null,
+    };
+  }
   if (isDayOff(input.dayType)) {
     return {
       base: WorkPolicy.STD_WORK,

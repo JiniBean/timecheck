@@ -121,7 +121,7 @@ public class RecordService {
         LocalDate weekStart = ref.with(DayOfWeek.MONDAY);
         LocalDate weekEnd = weekStart.plusDays(4);
 
-        List<Work> records = recordMapper.selectWorks(userId, weekStart, weekEnd);
+        List<Work> records = recordMapper.selectWorks(userId, weekStart, weekStart.plusDays(6));
         User user = userMapper.selectById(userId);
 
         return WeeklyData.builder()
