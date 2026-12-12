@@ -150,15 +150,17 @@ function pickTimeValue(primary: string | null | undefined, fallback: string | nu
 /** DB 원시값 + 계산 필드를 합친 Work (표시·집계용) */
 export function withCalc(work: Work, asOf?: Date): Work {
   const calc = calcResult(work, asOf);
+  // 근무중 live 투영(otEnd=now 등)은 Work 앵커에 쓰지 않음. 미리보기는 calcResult/otCtx만 사용.
+  const live = asOf != null && isWorking(work);
   return {
     ...work,
     base: calc.base,
     main: calc.main,
     extra1: calc.extra1,
     extra2: calc.extra2,
-    otStart: calc.otStart,
-    otEnd: calc.otEnd,
-    mainEnd: calc.mainEnd,
+    otStart: live ? work.otStart : calc.otStart,
+    otEnd: live ? work.otEnd : calc.otEnd,
+    mainEnd: live ? work.mainEnd : calc.mainEnd,
   };
 }
 
@@ -187,12 +189,13 @@ export function calcResult(work: Work, asOf?: Date): CalcResult {
         mainEnd: null,
       };
     }
-    const live = asOf != null && Boolean(input.otStart && !input.otEnd);
     const otStartDt = parseDateTime(input.otStart ?? null);
-    const otEndDt = parseDateTime(input.otEnd ?? null) ?? (live ? truncateToMinute(asOf) : null);
+    const storedEnd = parseDateTime(input.otEnd ?? null);
+    // MainTable todayMainMin과 동일: live면 분 계산만 asOf로, 앵커(otEnd)는 저장값 유지
+    const endForExtra = storedEnd ?? (asOf != null && otStartDt ? truncateToMinute(asOf) : null);
     const split =
-      otStartDt && otEndDt
-        ? weekendExtraSplit(input.workDate, otStartDt, otEndDt)
+      otStartDt && endForExtra
+        ? weekendExtraSplit(input.workDate, otStartDt, endForExtra)
         : { extra1: 0, extra2: 0, extraTotal: 0 };
     return {
       base: 0,
@@ -200,7 +203,7 @@ export function calcResult(work: Work, asOf?: Date): CalcResult {
       extra1: split.extra1,
       extra2: split.extra2,
       otStart: input.otStart ?? null,
-      otEnd: otEndDt ? formatDateTime(input.workDate, otEndDt) : null,
+      otEnd: input.otEnd ?? null,
       mainEnd: null,
     };
   }

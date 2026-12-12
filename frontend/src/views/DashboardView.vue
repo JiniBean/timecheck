@@ -18,7 +18,7 @@ import { useDashboard } from "../composables/useDashboard";
 import { useAuthStore } from "../stores/auth";
 import { useBootStore } from "../stores/boot";
 import { bootLog } from "../utils/bootLog";
-import { buildOtReport } from "../utils/ot";
+import { buildOtReport, isWeekendDate } from "../utils/ot";
 import { isWorking, mergeToday, calcResult } from "../utils/timeCalculator";
 import { localDateKey } from "../utils/localDate";
 import { mainSummary } from "../utils/main";
@@ -153,7 +153,11 @@ const nowLabel = computed(() =>
 const todayDateKey = computed(() => localDateKey(now.value));
 
 const mergedToday = computed(() =>
-  mergeToday(state.value.todayWork, state.value.weeklyReport.days, todayDateKey.value),
+  mergeToday(
+    state.value.todayWork,
+    [...state.value.weeklyReport.days, ...state.value.weeklyReport.weekendDays],
+    todayDateKey.value,
+  ),
 );
 
 const previewTime = computed(() => {
@@ -188,12 +192,15 @@ const otCtx = computed(() => {
   const work = mergedToday.value;
   const live = todayLiveWork.value;
   const useLive = isWorking(work) && isCurrentWeek.value;
+  // MainTable todayMainEnd 오버레이와 동일: 저장 otEnd가 없을 때만 표시용 종료시각
+  const liveOtEnd =
+    work.otEnd ?? live.otEnd ?? (isWeekendDate(work.workDate) ? hhmmToDateTime(work.workDate, actTime.value) : null);
 
   return {
     extra1: live.extra1,
     extra2: live.extra2,
-    otStart: useLive ? live.otStart : (work.otStart ?? null),
-    otEnd: useLive ? live.otEnd : (work.otEnd ?? null),
+    otStart: useLive ? (live.otStart ?? work.otStart ?? null) : (work.otStart ?? null),
+    otEnd: useLive ? liveOtEnd : (work.otEnd ?? null),
     remark: work.remark,
   };
 });

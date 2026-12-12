@@ -859,13 +859,15 @@ export function useDashboard(userId: number) {
         workDate,
         clearOtEnd: true,
       });
-      const local = existing.rawEnd ? { ...existing, otEnd: null } : recalcAnchors({ ...existing, otEnd: null });
+      // 주말·퇴근확정: otEnd만 비움. 평일 근무중만 앵커 재계산(clearAnchors 포함).
+      const keepStart = isWeekendDate(workDate) || Boolean(existing.rawEnd);
+      const local = keepStart ? { ...existing, otEnd: null } : recalcAnchors({ ...existing, otEnd: null });
       const updated = await applyWorkWrite(() => patchWork(userId, patch), local, {
         op: "patch",
         workDate,
         body: patch,
       });
-      await afterWeekEdit(updated.rawEnd ? updated : recalcAnchors(updated));
+      await afterWeekEdit(keepStart || updated.rawEnd ? updated : recalcAnchors(updated));
     });
   }
 

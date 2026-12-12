@@ -68,36 +68,37 @@ const displayDays = computed(() =>
   props.days.map((day) => {
     const isToday = day.workDate === props.todayWorkDate;
     const dayOff = isDayOff(day.dayType);
-    const extra =
-      props.isLiveToday && isToday
-        ? dayExtra(day, props.todayWorkDate, props.todayExtra)
-        : { extra1: day.extra1, extra2: day.extra2 };
-    const totalExtra = dayExtraTotal(extra);
     const hasOt = day.isOt && !dayOff;
-    const useLive = Boolean(props.isLiveToday && isToday);
-
-    const otStart = useLive ? (props.otCtx?.otStart ?? day.otStart) : day.otStart;
-    const otEnd = useLive ? (props.otCtx?.otEnd ?? day.otEnd) : day.otEnd;
-
     const isWeekend = isWeekendDate(day.workDate);
+    // MainTable과 동일: 저장 퇴근 여부만 보고, live면 표시용 필드만 덮음
     const isOpen = isWeekend ? !day.otEnd : !day.rawEnd;
-    const otStartPreview = !isWeekend && hasOt && isOpen && Boolean(otStart);
-    const otEndPreview = hasOt && isOpen && Boolean(otEnd);
-    const durationPreview = hasOt && isOpen && totalExtra > 0;
+    const liveToday = Boolean(props.isLiveToday && isToday && isOpen);
+    const effective = liveToday
+      ? {
+          ...day,
+          otStart: props.otCtx?.otStart ?? day.otStart,
+          otEnd: props.otCtx?.otEnd ?? day.otEnd,
+        }
+      : day;
+    const extra = liveToday
+      ? dayExtra(day, props.todayWorkDate, props.todayExtra)
+      : { extra1: day.extra1, extra2: day.extra2 };
+    const totalExtra = dayExtraTotal(extra);
+    const otStartPreview = !isWeekend && hasOt && liveToday && Boolean(effective.otStart);
+    const otEndPreview = hasOt && liveToday && Boolean(effective.otEnd);
+    const durationPreview = hasOt && liveToday && totalExtra > 0;
 
     return {
-      ...day,
+      ...effective,
       isToday,
       dayOff,
       hasOt,
-      otStart,
-      otEnd,
       totalExtra,
       otStartPreview,
       otEndPreview,
       durationPreview,
-      startLabel: dayOff || !hasOt ? "-" : formatHm(otStart),
-      endLabel: dayOff || !hasOt ? "-" : formatHm(otEnd),
+      startLabel: dayOff || !hasOt ? "-" : formatHm(effective.otStart),
+      endLabel: dayOff || !hasOt ? "-" : formatHm(effective.otEnd),
       durationLabel: dayOff || !hasOt || totalExtra <= 0 ? "-" : formatMinutes(totalExtra),
     };
   }),
