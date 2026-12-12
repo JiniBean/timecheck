@@ -60,8 +60,16 @@ export function toCalcInput(work: Work): CalcInput {
 }
 
 /** 출근만 있고 퇴근이 없는 진행 중 근무 */
-export function isWorking(work: Pick<Work, "rawStart" | "rawEnd" | "dayType">): boolean {
-  return Boolean(work.rawStart && !work.rawEnd && !isDayOff(work.dayType));
+export function isWorking(
+  work: Pick<Work, "rawStart" | "rawEnd" | "dayType" | "workDate" | "otStart" | "otEnd">,
+): boolean {
+  if (isDayOff(work.dayType)) {
+    return false;
+  }
+  if (isWeekendDate(work.workDate)) {
+    return Boolean(work.otStart && !work.otEnd);
+  }
+  return Boolean(work.rawStart && !work.rawEnd);
 }
 
 export interface WeekDayCtx {
@@ -89,7 +97,9 @@ export function weekDayCtx(day: WeekDay, todayDateKey: string, mergedToday: Work
   const isOt = isToday ? mergedToday.isOt : day.isOt;
   const lateIn = isToday ? (mergedToday.lateIn ?? null) : day.lateIn;
   const earlyOut = isToday ? (mergedToday.earlyOut ?? null) : day.earlyOut;
-  const slice = { rawStart, rawEnd, dayType };
+  const otStart = isToday ? (mergedToday.otStart ?? null) : day.otStart;
+  const otEnd = isToday ? (mergedToday.otEnd ?? null) : day.otEnd;
+  const slice = { rawStart, rawEnd, dayType, workDate: day.workDate, otStart, otEnd };
   return {
     isToday,
     rawStart,
@@ -177,8 +187,9 @@ export function calcResult(work: Work, asOf?: Date): CalcResult {
         mainEnd: null,
       };
     }
+    const live = asOf != null && Boolean(input.otStart && !input.otEnd);
     const otStartDt = parseDateTime(input.otStart ?? null);
-    const otEndDt = parseDateTime(input.otEnd ?? null);
+    const otEndDt = parseDateTime(input.otEnd ?? null) ?? (live ? truncateToMinute(asOf) : null);
     const split =
       otStartDt && otEndDt
         ? weekendExtraSplit(input.workDate, otStartDt, otEndDt)
@@ -189,7 +200,7 @@ export function calcResult(work: Work, asOf?: Date): CalcResult {
       extra1: split.extra1,
       extra2: split.extra2,
       otStart: input.otStart ?? null,
-      otEnd: input.otEnd ?? null,
+      otEnd: otEndDt ? formatDateTime(input.workDate, otEndDt) : null,
       mainEnd: null,
     };
   }
@@ -292,7 +303,7 @@ export function liveWorkMin(
       : elapsedMainMin(input.workDate, rawStart, asOf, input.dayType);
 
     const otStartDt = parseDateTime(preview.otStart);
-    const otEndDt = truncateToTenMinutes(asOf);
+    const otEndDt = truncateToMinute(asOf);
     const hasExtra = otStartDt != null && otEndDt.getTime() > otStartDt.getTime();
     const { extra1, extra2 } = hasExtra ? extraSplit(input.workDate, otStartDt, otEndDt) : { extra1: 0, extra2: 0 };
 
@@ -391,7 +402,7 @@ function calculateOtWork(
     parseDateTime(input.mainEnd) ?? parseDateTime(auto.mainEnd ?? null) ?? atTime(workDate, WorkPolicy.CORE_END);
   const otStartDt =
     parseDateTime(input.otStart) ?? parseDateTime(auto.otStart ?? null) ?? addMinutes(mainEndDt, WorkPolicy.BREAK_OVER);
-  const otEndDt = parseDateTime(input.otEnd) ?? parseDateTime(auto.otEnd ?? null) ?? truncateToTenMinutes(rawEnd);
+  const otEndDt = parseDateTime(input.otEnd) ?? parseDateTime(auto.otEnd ?? null) ?? truncateToMinute(rawEnd);
 
   const main = mainMin(workDate, rawStart, mainEndDt, dayType);
   const hasExtra = otStartDt.getTime() < otEndDt.getTime();
@@ -417,12 +428,6 @@ function parseHm(value: string): { hour: number; minute: number } {
 
 function atTime(workDate: string, time: { hour: number; minute: number }): Date {
   return new Date(`${workDate}T${pad2(time.hour)}:${pad2(time.minute)}:00`);
-}
-
-function truncateToTenMinutes(date: Date): Date {
-  const copy = truncateToMinute(date);
-  copy.setMinutes(Math.floor(copy.getMinutes() / 10) * 10);
-  return copy;
 }
 
 function addMinutes(date: Date, minutes: number): Date {

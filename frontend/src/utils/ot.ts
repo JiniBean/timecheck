@@ -36,21 +36,21 @@ export function recalcOtAnchors(
   }
 
   const workDate = work.workDate;
-  const truncatedEnd = truncateToTenMinutes(rawEnd);
+  const endAt = truncateToMinute(rawEnd);
 
   switch (trigger) {
     case "checkout_repeat":
       return {
         mainEnd: work.mainEnd ?? undefined,
         otStart: work.otStart ?? undefined,
-        otEnd: formatDateTime(workDate, truncatedEnd),
+        otEnd: formatDateTime(workDate, endAt),
       };
     case "ot_end": {
-      const otEnd = parseDateTime(patch?.otEnd ?? work.otEnd) ?? truncatedEnd;
+      const otEnd = parseDateTime(patch?.otEnd ?? work.otEnd) ?? endAt;
       return {
         mainEnd: work.mainEnd ?? undefined,
         otStart: work.otStart ?? undefined,
-        otEnd: formatDateTime(workDate, truncateToTenMinutes(otEnd)),
+        otEnd: formatDateTime(workDate, truncateToMinute(otEnd)),
       };
     }
     case "main_end": {
@@ -59,7 +59,7 @@ export function recalcOtAnchors(
       return {
         mainEnd: formatDateTime(workDate, mainEnd),
         otStart: formatDateTime(workDate, otStart),
-        otEnd: formatDateTime(workDate, truncatedEnd),
+        otEnd: formatDateTime(workDate, endAt),
       };
     }
     case "ot_start": {
@@ -69,7 +69,7 @@ export function recalcOtAnchors(
       return {
         mainEnd: formatDateTime(workDate, mainEnd),
         otStart: formatDateTime(workDate, otStart),
-        otEnd: formatDateTime(workDate, truncatedEnd),
+        otEnd: formatDateTime(workDate, endAt),
       };
     }
     case "raw_start":
@@ -89,10 +89,10 @@ export function autoOtAnchors(work: Pick<Work, "workDate" | "rawStart" | "rawEnd
   }
 
   const workDate = work.workDate;
-  const otEnd = truncateToTenMinutes(rawEnd);
+  const otEnd = truncateToMinute(rawEnd);
   const mainEndStd = mainEndAtStd(workDate, rawStart, work.dayType);
   const otStartRaw = addMinutes(mainEndStd, WorkPolicy.BREAK_OVER);
-  const extraTotal = Math.floor(Math.max(0, minutesBetween(otStartRaw, otEnd)) / 10) * 10;
+  const extraTotal = Math.max(0, minutesBetween(otStartRaw, otEnd));
 
   if (extraTotal === 0) {
     const mainEnd = enforceMainEnd(workDate, otEnd);
@@ -149,8 +149,7 @@ export function weekendExtraSplit(
   otEnd: Date,
 ): { extra1: number; extra2: number; extraTotal: number } {
   const rawMin = Math.max(0, minutesBetween(otStart, otEnd));
-  const netMin = Math.max(0, rawMin - weekendBreakMinutes(rawMin));
-  const extraTotal = Math.floor(netMin / 10) * 10;
+  const extraTotal = Math.max(0, rawMin - weekendBreakMinutes(rawMin));
   if (extraTotal === 0) {
     return { extra1: 0, extra2: 0, extraTotal: 0 };
   }
@@ -161,7 +160,7 @@ export function weekendExtraSplit(
 
   if (otEnd.getTime() > split.getTime()) {
     const extra2Start = otStart.getTime() > split.getTime() ? otStart : split;
-    extra2 = Math.min(extraTotal, Math.floor(minutesBetween(extra2Start, otEnd) / 10) * 10);
+    extra2 = Math.min(extraTotal, minutesBetween(extra2Start, otEnd));
     extra1 = extraTotal - extra2;
   } else {
     extra1 = extraTotal;
@@ -175,8 +174,7 @@ export function extraSplit(
   otStart: Date,
   otEnd: Date,
 ): { extra1: number; extra2: number; extraTotal: number } {
-  const extraRaw = Math.max(0, minutesBetween(otStart, otEnd));
-  const extraTotal = Math.floor(extraRaw / 10) * 10;
+  const extraTotal = Math.max(0, minutesBetween(otStart, otEnd));
   if (extraTotal === 0) {
     return { extra1: 0, extra2: 0, extraTotal: 0 };
   }
@@ -315,12 +313,8 @@ export function otPreview(
 
   // 야근 on + 근무중: 출근+8h 기준 mainEnd/otStart를 즉시 투영 (방식 B, 현재시각 무관)
   const mainEndStd = mainEndAtStd(workDate, rawStart, work.dayType);
-  const otStartRaw = addMinutes(mainEndStd, WorkPolicy.BREAK_OVER);
-  let otStartDt = truncateToTenMinutes(otStartRaw);
-  if (otStartDt.getTime() < otStartRaw.getTime()) {
-    otStartDt = addMinutes(otStartDt, 10);
-  }
-  const mainEndDt = enforceMainEnd(workDate, addMinutes(otStartDt, -WorkPolicy.BREAK_OVER));
+  const mainEndDt = enforceMainEnd(workDate, mainEndStd);
+  const otStartDt = addMinutes(mainEndDt, WorkPolicy.BREAK_OVER);
 
   return {
     mainEnd: formatDateTime(workDate, mainEndDt),
@@ -367,13 +361,6 @@ function atTime(workDate: string, time: { hour: number; minute: number }): Date 
 export function truncateToMinute(date: Date): Date {
   const copy = new Date(date);
   copy.setSeconds(0, 0);
-  return copy;
-}
-
-function truncateToTenMinutes(date: Date): Date {
-  const copy = new Date(date);
-  copy.setSeconds(0, 0);
-  copy.setMinutes(Math.floor(copy.getMinutes() / 10) * 10);
   return copy;
 }
 

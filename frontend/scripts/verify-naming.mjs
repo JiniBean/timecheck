@@ -19,7 +19,6 @@ const MIN_SUFFIX_ALLOW = new Set([
   "minutesBetween",
   "overlapMinutes",
   "resolveBreakMinutes",
-  "truncateToTenMinutes",
 ]);
 
 const BOOL_PREFIX = ["is", "can", "has", "should"];

@@ -80,9 +80,10 @@ const displayDays = computed(() =>
     const otEnd = useLive ? (props.otCtx?.otEnd ?? day.otEnd) : day.otEnd;
 
     const isWeekend = isWeekendDate(day.workDate);
-    const otStartPreview = !isWeekend && hasOt && !day.rawEnd && Boolean(otStart);
-    const otEndPreview = !isWeekend && hasOt && !day.rawEnd && Boolean(otEnd);
-    const durationPreview = !isWeekend && hasOt && !day.rawEnd && totalExtra > 0;
+    const isOpen = isWeekend ? !day.otEnd : !day.rawEnd;
+    const otStartPreview = !isWeekend && hasOt && isOpen && Boolean(otStart);
+    const otEndPreview = hasOt && isOpen && Boolean(otEnd);
+    const durationPreview = hasOt && isOpen && totalExtra > 0;
 
     return {
       ...day,

@@ -27,7 +27,7 @@ alwaysApply: false
 - `*At`: 시각(Date) (`coreEndAt`, `otThresholdAt`)
 - `*Minutes`, `*Mins` 혼용 금지, `*Min`으로 통일
   - 적용 대상: 분 값을 담는 변수·필드 (`offMin`, `totalMin`)
-  - 예외: 함수 어휘와 표준 API (`addMinutes`, `formatMinutes`, `minutesBetween`, `truncateToTenMinutes`, `Date.getMinutes()`)
+  - 예외: 함수 어휘와 표준 API (`addMinutes`, `formatMinutes`, `minutesBetween`, `Date.getMinutes()`)
 - UI 표시용 `HH:mm` 문자열은 `format*`/`hhmm*` 계열 사용 (`fmt*` 축약 금지)
 
 ## 4. 타입/도메인 축약
