@@ -2,7 +2,7 @@ import type { DayType, WeekDay, WeekReport, Work } from "../types/dashboard";
 import { readUserJson, writeUserJson } from "./clientStorage";
 import { isDayOff, formatMainMin } from "./dayType";
 import { localDateKey } from "./localDate";
-import { WEEK_TARGET_MIN, avgPerDay } from "./main";
+import { WEEK_TARGET_MIN } from "./main";
 import { mainMin, otPreview, truncateToMinute } from "./ot";
 import { formatDateTime, formatHm, formatMinutes, hhmmToDateTime, parseDateTime } from "./time";
 import { mergeToday, weekDayCtx, type WeekDayCtx } from "./timeCalculator";
@@ -172,6 +172,13 @@ interface PreviewSlot {
   rawStart: string;
 }
 
+interface ReverseSlot {
+  day: WeekDay;
+  ctx: WeekDayCtx;
+  mainEnd: string;
+  workMin: number;
+}
+
 function addMinutes(date: Date, minutes: number): Date {
   return new Date(date.getTime() + minutes * 60_000);
 }
@@ -202,6 +209,30 @@ function endForWorkMin(workDate: string, rawStart: Date, dayType: DayType, targe
   }
 
   return maxEnd;
+}
+
+/** totalMin을 count일로 나눈 index번째 몫. 나머지는 앞쪽 날짜부터 1분씩 더해 합계를 맞춤 */
+function splitMin(totalMin: number, count: number, index: number): number {
+  if (count <= 0) {
+    return 0;
+  }
+  const base = Math.floor(totalMin / count);
+  return base + (index < totalMin % count ? 1 : 0);
+}
+
+function startForWorkMin(workDate: string, mainEnd: Date, dayType: DayType, targetWorkMin: number): Date {
+  const target = Math.max(0, targetWorkMin);
+  let cursor = addMinutes(mainEnd, -30);
+  const minStart = addMinutes(mainEnd, -16 * 60);
+
+  while (cursor.getTime() >= minStart.getTime()) {
+    if (mainMin(workDate, cursor, mainEnd, dayType) >= target) {
+      return cursor;
+    }
+    cursor = addMinutes(cursor, -1);
+  }
+
+  return minStart;
 }
 
 /** 일반근무 시작~종료 사이 인정 근무 분 (투영 행 계산용) */
@@ -287,10 +318,12 @@ function collectPreview(input: {
   workedMin: number;
   fixSlots: Map<string, FixSlot>;
   previewSlots: PreviewSlot[];
+  reverseSlots: ReverseSlot[];
 } {
   const { days, mergedToday, todayDateKey, overrides, previewStartHhmm, asOf } = input;
   let workedMin = 0;
   const previewSlots: PreviewSlot[] = [];
+  const reverseSlots: ReverseSlot[] = [];
   const fixSlots = new Map<string, FixSlot>();
 
   for (const day of days) {
@@ -342,6 +375,9 @@ function collectPreview(input: {
         workMin: workMinValue,
         kind: "prv",
       });
+      if (ctx.dayType === "NOM" && day.workDate > todayDateKey && !ctx.rawStart && !ctx.lateIn && !override?.rawStart) {
+        reverseSlots.push({ day, ctx, mainEnd: lockedEnd, workMin: workMinValue });
+      }
       continue;
     }
 
@@ -375,7 +411,7 @@ function collectPreview(input: {
     previewSlots.push({ day, ctx, rawStart });
   }
 
-  return { workedMin, fixSlots, previewSlots };
+  return { workedMin, fixSlots, previewSlots, reverseSlots };
 }
 
 function fillPreviewSlots(input: {
@@ -409,9 +445,12 @@ function fillPreviewSlots(input: {
 
   const restSlotCount = Math.max(0, previewSlots.length - (todayMin !== null ? 1 : 0));
   const restLeftMin = Math.max(0, leftMin - Math.max(0, todayMin ?? 0));
-  const restPerDayMin = restSlotCount > 0 ? avgPerDay(restLeftMin, restSlotCount) : 0;
+  const restPerDayMin = splitMin(restLeftMin, restSlotCount, 0);
+  let restIdx = 0;
 
   for (const slot of previewSlots) {
+    const isTodayTarget = slot.ctx.isToday && todayMin !== null;
+    const restTargetMin = isTodayTarget ? 0 : splitMin(restLeftMin, restSlotCount, restIdx++);
     const startDt = parseDateTime(slot.rawStart);
     if (!startDt) {
       fixSlots.set(slot.day.workDate, {
@@ -423,7 +462,7 @@ function fillPreviewSlots(input: {
       continue;
     }
 
-    const targetWorkMin = slot.ctx.isToday && todayMin !== null ? todayMin : restPerDayMin;
+    const targetWorkMin = isTodayTarget && todayMin !== null ? todayMin : restTargetMin;
     const endDt =
       slot.ctx.isToday && todayLiveEnd
         ? todayLiveEnd
@@ -457,7 +496,7 @@ export function buildPreview(input: {
   const mergedToday = mergeToday(todayWork, weeklyReport.days, todayDateKey);
   const weekTargetMin = weeklyReport.summary.baseMin || WEEK_TARGET_MIN;
 
-  const { workedMin, fixSlots, previewSlots } = collectPreview({
+  const { workedMin, fixSlots, previewSlots, reverseSlots } = collectPreview({
     days: weeklyReport.days,
     mergedToday,
     todayDateKey,
@@ -467,7 +506,7 @@ export function buildPreview(input: {
   });
 
   const leftMin = Math.max(0, weekTargetMin - workedMin);
-  const perDayMin = previewSlots.length > 0 ? avgPerDay(leftMin, previewSlots.length) : 0;
+  const perDayMin = splitMin(leftMin, previewSlots.length, 0);
   const restPerDayMin = fillPreviewSlots({
     previewSlots,
     leftMin,
@@ -475,6 +514,23 @@ export function buildPreview(input: {
     asOf,
     fixSlots,
   });
+
+  if (previewSlots.length === 0 && leftMin > 0 && reverseSlots.length > 0) {
+    reverseSlots.forEach((slot, idx) => {
+      const endDt = parseDateTime(slot.mainEnd);
+      if (!endDt) {
+        return;
+      }
+      const addMin = splitMin(leftMin, reverseSlots.length, idx);
+      const startDt = startForWorkMin(slot.day.workDate, endDt, slot.ctx.dayType, slot.workMin + addMin);
+      fixSlots.set(slot.day.workDate, {
+        rawStart: formatDateTime(slot.day.workDate, startDt),
+        mainEnd: slot.mainEnd,
+        workMin: mainMin(slot.day.workDate, startDt, endDt, slot.ctx.dayType),
+        kind: "prv",
+      });
+    });
+  }
 
   const missingDays: MissingDay[] = [];
 
