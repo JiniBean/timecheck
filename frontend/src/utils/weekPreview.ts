@@ -295,6 +295,19 @@ function fixTimes(ctx: WeekDayCtx): FixSlot {
   };
 }
 
+/** 오늘 출근 전 역산 시각. 역산보다 이르면 역산, 예정보다 이르면 예정, 아니면 지금 */
+function todayReverseStart(workDate: string, reverseStart: Date, previewStartHhmm: string, asOf: Date): Date {
+  const now = truncateToMinute(asOf);
+  if (now.getTime() <= reverseStart.getTime()) {
+    return reverseStart;
+  }
+  const planned = parseDateTime(hhmmToDateTime(workDate, previewStartHhmm || DEFAULT_PREVIEW_START_HHMM));
+  if (planned && now.getTime() < planned.getTime()) {
+    return planned;
+  }
+  return now;
+}
+
 function bumpStartIfLate(workDate: string, start: string, ctx: WeekDayCtx, asOf: Date, hasOverride: boolean): string {
   if (!ctx.isToday || ctx.rawStart || hasOverride) {
     return start;
@@ -375,7 +388,13 @@ function collectPreview(input: {
         workMin: workMinValue,
         kind: "prv",
       });
-      if (ctx.dayType === "NOM" && day.workDate > todayDateKey && !ctx.rawStart && !ctx.lateIn && !override?.rawStart) {
+      if (
+        ctx.dayType === "NOM" &&
+        day.workDate >= todayDateKey &&
+        !ctx.rawStart &&
+        !ctx.lateIn &&
+        !override?.rawStart
+      ) {
         reverseSlots.push({ day, ctx, mainEnd: lockedEnd, workMin: workMinValue });
       }
       continue;
@@ -522,7 +541,10 @@ export function buildPreview(input: {
         return;
       }
       const addMin = splitMin(leftMin, reverseSlots.length, idx);
-      const startDt = startForWorkMin(slot.day.workDate, endDt, slot.ctx.dayType, slot.workMin + addMin);
+      const reverseStart = startForWorkMin(slot.day.workDate, endDt, slot.ctx.dayType, slot.workMin + addMin);
+      const startDt = slot.ctx.isToday
+        ? todayReverseStart(slot.day.workDate, reverseStart, previewStartHhmm, asOf)
+        : reverseStart;
       fixSlots.set(slot.day.workDate, {
         rawStart: formatDateTime(slot.day.workDate, startDt),
         mainEnd: slot.mainEnd,
