@@ -72,7 +72,7 @@ const remarkPlaceholder = computed(() => {
   return "예: 레포트 개발, 배포 테스트";
 });
 
-const earlyOutLabel = computed(() => (props.earlyOut ? `조기퇴근 ${props.earlyOut.slice(0, 5)}` : "조기퇴근"));
+const earlyOutLabel = computed(() => (props.earlyOut ? `이른퇴근 ${props.earlyOut.slice(0, 5)}` : "이른퇴근"));
 
 const lateInLabel = computed(() => (props.lateIn ? `늦은출근 ${props.lateIn.slice(0, 5)}` : "늦은출근"));
 
@@ -155,20 +155,20 @@ useDialogKeyboard({
             <button
               type="button"
               class="option"
-              :class="{ active: Boolean(earlyOut) }"
-              :disabled="!canEditShortWork"
-              @click="openShortPicker('earlyOut')"
-            >
-              {{ earlyOutLabel }}
-            </button>
-            <button
-              type="button"
-              class="option"
               :class="{ active: Boolean(lateIn) }"
               :disabled="!canEditShortWork"
               @click="openShortPicker('lateIn')"
             >
               {{ lateInLabel }}
+            </button>
+            <button
+              type="button"
+              class="option"
+              :class="{ active: Boolean(earlyOut) }"
+              :disabled="!canEditShortWork"
+              @click="openShortPicker('earlyOut')"
+            >
+              {{ earlyOutLabel }}
             </button>
           </div>
 
@@ -197,7 +197,7 @@ useDialogKeyboard({
     <TimePicker
       v-model:open="isTimePickerOpen"
       :initial-time="timePickerInitial"
-      :title="shortField === 'lateIn' ? '늦은출근' : '조기퇴근'"
+      :title="shortField === 'lateIn' ? '늦은출근' : '이른퇴근'"
       :show-reset="shortField === 'earlyOut' ? Boolean(earlyOut) : Boolean(lateIn)"
       :z-index="300"
       @confirm="onShortTimeConfirm"
