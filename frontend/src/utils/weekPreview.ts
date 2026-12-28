@@ -365,9 +365,7 @@ function collectPreview(input: {
     const fallbackStart =
       ctx.dayType === "AM"
         ? halfDayBoundary(day.workDate)
-        : ctx.lateIn
-          ? hhmmToDateTime(day.workDate, ctx.lateIn.slice(0, 5))
-          : (ctx.rawStart ?? defaultStart(day.workDate, ctx.dayType, previewStartHhmm));
+        : (ctx.rawStart ?? defaultStart(day.workDate, ctx.dayType, previewStartHhmm));
     let rawStart = override?.rawStart ?? fallbackStart;
     rawStart = bumpStartIfLate(day.workDate, rawStart, ctx, asOf, Boolean(override?.rawStart));
 
@@ -388,13 +386,7 @@ function collectPreview(input: {
         workMin: workMinValue,
         kind: "prv",
       });
-      if (
-        ctx.dayType === "NOM" &&
-        day.workDate >= todayDateKey &&
-        !ctx.rawStart &&
-        !ctx.lateIn &&
-        !override?.rawStart
-      ) {
+      if (ctx.dayType === "NOM" && day.workDate >= todayDateKey && !ctx.rawStart && !override?.rawStart) {
         reverseSlots.push({ day, ctx, mainEnd: lockedEnd, workMin: workMinValue });
       }
       continue;

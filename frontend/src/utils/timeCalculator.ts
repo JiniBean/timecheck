@@ -388,7 +388,7 @@ function calculateWork(
   };
 }
 
-/** 조기퇴근 공지 시각이 실제 종료보다 이를 때만 공지 시각을 씀. lateIn도 같은 자리에서 출근 인정 시각을 바꿀 수 있음 */
+/** 이른퇴근 공지 시각이 실제 종료보다 이를 때만 공지 시각을 씀 */
 function creditedEnd(workDate: string, rawEnd: Date, earlyOut: string | null | undefined): Date {
   if (!earlyOut) {
     return rawEnd;
