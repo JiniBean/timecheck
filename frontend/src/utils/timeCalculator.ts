@@ -375,7 +375,8 @@ function calculateWork(
     return calculateOtWork(input, dayType, rawStart, rawEnd);
   }
 
-  const total = mainMin(input.workDate, rawStart, rawEnd, dayType);
+  const end = creditedEnd(input.workDate, rawEnd, input.earlyOut);
+  const total = mainMin(input.workDate, rawStart, end, dayType);
   const main = clampMain(total > WorkPolicy.STD_WORK ? total - WorkPolicy.BREAK_MAIN : total);
   return {
     main,
@@ -383,8 +384,17 @@ function calculateWork(
     extra2: 0,
     otStart: null,
     otEnd: null,
-    mainEnd: formatDateTime(input.workDate, rawEnd),
+    mainEnd: formatDateTime(input.workDate, end),
   };
+}
+
+/** 조기퇴근 공지 시각이 실제 종료보다 이를 때만 공지 시각을 씀. lateIn도 같은 자리에서 출근 인정 시각을 바꿀 수 있음 */
+function creditedEnd(workDate: string, rawEnd: Date, earlyOut: string | null | undefined): Date {
+  if (!earlyOut) {
+    return rawEnd;
+  }
+  const noticeEnd = atTime(workDate, parseHm(earlyOut));
+  return noticeEnd.getTime() < rawEnd.getTime() ? noticeEnd : rawEnd;
 }
 
 function calculateOtWork(
