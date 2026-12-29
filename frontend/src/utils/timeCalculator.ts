@@ -4,10 +4,8 @@ import { isDayOff } from "./dayType";
 import {
   setAnchorPatch,
   autoOtAnchors,
-  elapsedMainMin,
   extraSplit,
   isWeekendDate,
-  mainMin,
   recalcOtAnchors,
   otPreview,
   truncateToMinute,
@@ -15,9 +13,8 @@ import {
   type OtRecalcTrigger,
 } from "./ot";
 
-export { otPreview, type OtPreviewDisplay } from "./ot";
-import { formatDateTime, parseDateTime } from "./time";
-import { WorkPolicy } from "./workPolicy";
+import { addMinutes, atTime, formatDateTime, minutesBetween, parseDateTime } from "./time";
+import { mainMin, WorkPolicy } from "./workPolicy";
 
 export type { OtRecalcTrigger };
 
@@ -148,7 +145,11 @@ function pickTimeValue(primary: string | null | undefined, fallback: string | nu
 }
 
 /** DB 원시값 + 계산 필드를 합친 Work (표시·집계용) */
-export function withCalc(work: Work, asOf?: Date): Work {
+export function withCalc(source: Work, asOf?: Date): Work {
+  const work =
+    source.isOt && source.dayType === "PM"
+      ? { ...source, isOt: false, mainEnd: null, otStart: null, otEnd: null }
+      : source;
   const calc = calcResult(work, asOf);
   // 근무중 live 투영(otEnd=now 등)은 Work 앵커에 쓰지 않음. 미리보기는 calcResult/otCtx만 사용.
   const live = asOf != null && isWorking(work);
@@ -254,10 +255,6 @@ export function workMin(input: CalcInput): CalcResult {
   return { base, ...worked };
 }
 
-export function liveMainMin(input: CalcInput, asOf: Date = new Date()): number {
-  return liveWorkMin(input, asOf).main;
-}
-
 export function liveWorkMin(
   input: CalcInput,
   asOf: Date = new Date(),
@@ -301,9 +298,8 @@ export function liveWorkMin(
     );
     // 야근 지정 근무중: 일반근무 분은 투영 mainEnd 기준으로 고정 (펀치카드 일반 퇴근과 동일)
     const projectedMainEnd = parseDateTime(preview.mainEnd);
-    const main = projectedMainEnd
-      ? mainMin(input.workDate, rawStart, projectedMainEnd, input.dayType)
-      : elapsedMainMin(input.workDate, rawStart, asOf, input.dayType);
+    const total = mainMin(input.workDate, rawStart, projectedMainEnd ?? truncateToMinute(asOf), input.dayType);
+    const main = !projectedMainEnd && total > WorkPolicy.STD_WORK ? total - WorkPolicy.BREAK_MAIN : total;
 
     const otStartDt = parseDateTime(preview.otStart);
     const otEndDt = truncateToMinute(asOf);
@@ -437,22 +433,6 @@ function parseHm(value: string): { hour: number; minute: number } {
     hour: Math.min(23, Math.max(0, parseInt(h ?? "0", 10) || 0)),
     minute: Math.min(59, Math.max(0, parseInt(m ?? "0", 10) || 0)),
   };
-}
-
-function atTime(workDate: string, time: { hour: number; minute: number }): Date {
-  return new Date(`${workDate}T${pad2(time.hour)}:${pad2(time.minute)}:00`);
-}
-
-function addMinutes(date: Date, minutes: number): Date {
-  return new Date(date.getTime() + minutes * 60_000);
-}
-
-function minutesBetween(start: Date, end: Date): number {
-  return Math.floor((end.getTime() - start.getTime()) / 60_000);
-}
-
-function pad2(value: number): string {
-  return String(value).padStart(2, "0");
 }
 
 function clampMain(minutes: number): number {

@@ -3,10 +3,10 @@ import { readUserJson, writeUserJson } from "./clientStorage";
 import { isDayOff, formatMainMin } from "./dayType";
 import { localDateKey } from "./localDate";
 import { WEEK_TARGET_MIN } from "./main";
-import { mainMin, otPreview, truncateToMinute } from "./ot";
-import { formatDateTime, formatHm, formatMinutes, hhmmToDateTime, parseDateTime } from "./time";
+import { otPreview, truncateToMinute } from "./ot";
+import { addMinutes, formatDateTime, formatHm, formatMinutes, hhmmToDateTime, parseDateTime } from "./time";
 import { mergeToday, weekDayCtx, type WeekDayCtx } from "./timeCalculator";
-import { WorkPolicy } from "./workPolicy";
+import { mainMin, WorkPolicy } from "./workPolicy";
 
 export type PreviewRowKind = "fix" | "prv";
 
@@ -177,10 +177,6 @@ interface ReverseSlot {
   ctx: WeekDayCtx;
   mainEnd: string;
   workMin: number;
-}
-
-function addMinutes(date: Date, minutes: number): Date {
-  return new Date(date.getTime() + minutes * 60_000);
 }
 
 const DEFAULT_PREVIEW_START_HHMM = "09:00";

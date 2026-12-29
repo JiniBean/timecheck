@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import type { DayType } from "../types/dashboard";
-import { isDayOff } from "../utils/dayType";
+import { canUseOt, isDayOff } from "../utils/dayType";
 import { WorkPolicy, hmOf } from "../utils/workPolicy";
 
 export interface DaySettings {
@@ -34,7 +34,7 @@ export function useDaySettingsDraft() {
 
   function loadDraft(values: DaySettings) {
     dayTypeDraft.value = values.dayType;
-    otDraft.value = values.isOt;
+    otDraft.value = canUseOt(values.dayType) && values.isOt;
     remarkDraft.value = values.remark ?? "";
     lateInDraft.value = normalizeHm(values.lateIn);
     earlyOutDraft.value = normalizeHm(values.earlyOut);
@@ -42,7 +42,7 @@ export function useDaySettingsDraft() {
 
   function setDayType(dayType: DayType) {
     dayTypeDraft.value = dayType;
-    if (isDayOff(dayType)) {
+    if (!canUseOt(dayType)) {
       otDraft.value = false;
     }
     if (dayType !== "NOM") {
@@ -52,7 +52,7 @@ export function useDaySettingsDraft() {
   }
 
   function onToggleOt() {
-    if (isDayOff(dayTypeDraft.value)) {
+    if (!canUseOt(dayTypeDraft.value)) {
       return;
     }
     otDraft.value = !otDraft.value;
@@ -78,7 +78,7 @@ export function useDaySettingsDraft() {
     const showRemark = dayTypeDraft.value === "HOL" || (otDraft.value && !isDayOff(dayTypeDraft.value)) || hasShortWork;
     return {
       dayType: dayTypeDraft.value,
-      isOt: isDayOff(dayTypeDraft.value) ? false : otDraft.value,
+      isOt: canUseOt(dayTypeDraft.value) && otDraft.value,
       remark: showRemark ? remarkDraft.value.trim() || null : null,
       lateIn,
       earlyOut,

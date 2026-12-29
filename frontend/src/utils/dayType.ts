@@ -15,6 +15,10 @@ export function isDayOff(dayType: DayType): boolean {
   return DAY_OFF_TYPES.includes(dayType);
 }
 
+export function canUseOt(dayType: DayType): boolean {
+  return !isDayOff(dayType) && dayType !== "PM";
+}
+
 export function isShortWork(dayType: DayType, earlyOut?: string | null, lateIn?: string | null): boolean {
   return dayType === "NOM" && Boolean(earlyOut || lateIn);
 }

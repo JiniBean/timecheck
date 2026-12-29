@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, toRef } from "vue";
 import type { DayType } from "../../types/dashboard";
-import { DAY_TYPE_OPTIONS, isDayOff } from "../../utils/dayType";
+import { canUseOt, DAY_TYPE_OPTIONS, isDayOff } from "../../utils/dayType";
 import { WorkPolicy, hmOf } from "../../utils/workPolicy";
 import { useDialogKeyboard } from "../../composables/useDialogKeyboard";
 import TimePicker from "./TimePicker.vue";
@@ -76,7 +76,7 @@ const earlyOutLabel = computed(() => (props.earlyOut ? `이른퇴근 ${props.ear
 
 const lateInLabel = computed(() => (props.lateIn ? `늦은출근 ${props.lateIn.slice(0, 5)}` : "늦은출근"));
 
-const canToggleOt = computed(() => !isDayOff(props.dayType));
+const canToggleOt = computed(() => canUseOt(props.dayType));
 
 function closeSheet() {
   emit("update:open", false);

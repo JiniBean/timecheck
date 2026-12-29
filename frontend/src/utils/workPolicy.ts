@@ -1,3 +1,6 @@
+import type { DayType } from "../types/dashboard";
+import { atTime, minutesBetween } from "./time";
+
 /** Java {@link com.timecheck.policy.WorkPolicy} 와 동일 */
 export const WorkPolicy = {
   STD_WORK: 480,
@@ -20,4 +23,27 @@ export const WorkPolicy = {
 
 export function hmOf(time: { hour: number; minute: number }): string {
   return `${String(time.hour).padStart(2, "0")}:${String(time.minute).padStart(2, "0")}`;
+}
+
+/** 휴게 차감·반차 반영 후 일반근무 분 */
+export function mainMin(workDate: string, rawStart: Date, mainEnd: Date, dayType: DayType): number {
+  const isHalf = dayType === "AM" || dayType === "PM";
+  const boundary = atTime(workDate, WorkPolicy.HALF_DAY_BOUNDARY).getTime();
+  const start = dayType === "AM" ? new Date(Math.max(rawStart.getTime(), boundary)) : rawStart;
+  const end = dayType === "PM" ? new Date(Math.min(mainEnd.getTime(), boundary)) : mainEnd;
+  let total = minutesBetween(start, end);
+
+  const lunchStart = atTime(workDate, WorkPolicy.LUNCH_START).getTime();
+  const lunchEnd = atTime(workDate, WorkPolicy.LUNCH_END).getTime();
+  const breakStart = Math.max(rawStart.getTime(), lunchStart);
+  const breakEnd = Math.min(mainEnd.getTime(), lunchEnd);
+  if (breakEnd > breakStart) {
+    total -= Math.min(Math.floor((breakEnd - breakStart) / 60_000), WorkPolicy.BREAK_BASE);
+  }
+
+  if (isHalf) {
+    total += WorkPolicy.STD_HALF;
+  }
+
+  return Math.max(0, total);
 }

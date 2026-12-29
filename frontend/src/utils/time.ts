@@ -2,6 +2,18 @@ function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
 
+export function atTime(workDate: string, time: { hour: number; minute: number }): Date {
+  return new Date(`${workDate}T${pad2(time.hour)}:${pad2(time.minute)}:00`);
+}
+
+export function addMinutes(date: Date, minutes: number): Date {
+  return new Date(date.getTime() + minutes * 60_000);
+}
+
+export function minutesBetween(start: Date, end: Date): number {
+  return Math.floor((end.getTime() - start.getTime()) / 60_000);
+}
+
 export function parseDateTime(value: string | null | undefined): Date | null {
   if (!value) {
     return null;

@@ -1,6 +1,6 @@
 import type { DayType, WeekDay, WeekReport, Work } from "../types/dashboard";
-import { formatDateTime, formatHm, parseDateTime } from "./time";
-import { WorkPolicy } from "./workPolicy";
+import { addMinutes, atTime, formatDateTime, formatHm, minutesBetween, parseDateTime } from "./time";
+import { hmOf, mainMin, WorkPolicy } from "./workPolicy";
 
 // --- Recalc ---
 
@@ -112,22 +112,6 @@ export function autoOtAnchors(work: Pick<Work, "workDate" | "rawStart" | "rawEnd
     otStart: formatDateTime(workDate, otStart),
     otEnd: formatDateTime(workDate, otEnd),
   };
-}
-
-export function mainMin(workDate: string, rawStart: Date, mainEnd: Date, dayType: DayType): number {
-  const start = amStart(workDate, rawStart, dayType);
-  let total = minutesBetween(start, mainEnd);
-
-  const skipBreak = dayType === "PM" && rawStart.getTime() > atTime(workDate, WorkPolicy.LUNCH_END).getTime();
-  if (!skipBreak) {
-    total -= resolveBreakMinutes(workDate, rawStart, mainEnd);
-  }
-
-  if (dayType === "AM" || dayType === "PM") {
-    total += WorkPolicy.STD_HALF;
-  }
-
-  return Math.max(0, total);
 }
 
 export function isWeekendDate(workDate: string): boolean {
@@ -323,73 +307,15 @@ export function otPreview(
   };
 }
 
-export function elapsedMainMin(workDate: string, rawStart: Date, asOf: Date, dayType: DayType): number {
-  const end = truncateToMinute(asOf);
-  const start = amStart(workDate, rawStart, dayType);
-  let total = minutesBetween(start, end);
-
-  const skipBreak = dayType === "PM" && rawStart.getTime() > atTime(workDate, WorkPolicy.LUNCH_END).getTime();
-  if (!skipBreak) {
-    total -= resolveBreakMinutes(workDate, rawStart, end);
-  }
-
-  if (dayType === "AM" || dayType === "PM") {
-    total += WorkPolicy.STD_HALF;
-  }
-
-  const capped = total > WorkPolicy.STD_WORK ? total - WorkPolicy.BREAK_MAIN : total;
-  return Math.max(0, capped);
-}
-
 function enforceMainEnd(workDate: string, candidate: Date): Date {
   const coreEnd = coreEndAt(workDate);
   return candidate.getTime() < coreEnd.getTime() ? coreEnd : candidate;
-}
-
-function amStart(workDate: string, rawStart: Date, dayType: DayType): Date {
-  if (dayType !== "AM") {
-    return rawStart;
-  }
-  const boundary = atTime(workDate, WorkPolicy.HALF_DAY_BOUNDARY);
-  return rawStart.getTime() < boundary.getTime() ? boundary : rawStart;
-}
-
-function atTime(workDate: string, time: { hour: number; minute: number }): Date {
-  return new Date(`${workDate}T${pad2(time.hour)}:${pad2(time.minute)}:00`);
 }
 
 export function truncateToMinute(date: Date): Date {
   const copy = new Date(date);
   copy.setSeconds(0, 0);
   return copy;
-}
-
-function addMinutes(date: Date, minutes: number): Date {
-  return new Date(date.getTime() + minutes * 60_000);
-}
-
-function minutesBetween(start: Date, end: Date): number {
-  return Math.floor((end.getTime() - start.getTime()) / 60_000);
-}
-
-function resolveBreakMinutes(workDate: string, rawStart: Date, rawEnd: Date): number {
-  const lunchStart = atTime(workDate, WorkPolicy.LUNCH_START);
-  const lunchEnd = atTime(workDate, WorkPolicy.LUNCH_END);
-  const overlap = overlapMinutes(rawStart, rawEnd, lunchStart, lunchEnd);
-  return Math.min(overlap, WorkPolicy.BREAK_BASE);
-}
-
-function overlapMinutes(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date): number {
-  const start = Math.max(aStart.getTime(), bStart.getTime());
-  const end = Math.min(aEnd.getTime(), bEnd.getTime());
-  if (end <= start) {
-    return 0;
-  }
-  return Math.floor((end - start) / 60_000);
-}
-
-function pad2(value: number): string {
-  return String(value).padStart(2, "0");
 }
 
 // --- Week extra aggregation ---
@@ -519,7 +445,7 @@ function resolveSegmentTimes(
   workType: "1형" | "2형",
 ): { start: string; end: string } {
   if (context.otStart && context.otEnd) {
-    const split = `${workDate} ${pad2(WorkPolicy.OT_SPLIT.hour)}:${pad2(WorkPolicy.OT_SPLIT.minute)}`;
+    const split = `${workDate} ${hmOf(WorkPolicy.OT_SPLIT)}`;
     if (workType === "2형") {
       return {
         start: formatHm(split) === "-" ? "22:00" : formatHm(split),

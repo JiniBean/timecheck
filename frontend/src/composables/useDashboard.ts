@@ -14,7 +14,7 @@ import { useBootStore } from "../stores/boot";
 import type { DashboardState, DayType, TodayStatus, WeekDay, WeekReport, Work } from "../types/dashboard";
 import { apiErrMsg, isNetworkError } from "../utils/apiError";
 import { bootError, bootLog } from "../utils/bootLog";
-import { isDayOff, isShortWork } from "../utils/dayType";
+import { canUseOt, isDayOff, isShortWork } from "../utils/dayType";
 import { localDateKey } from "../utils/localDate";
 import { avgPerDay, remainDays } from "../utils/main";
 import { isOfflineSession, markOffline } from "../utils/offlineGate";
@@ -579,7 +579,7 @@ export function useDashboard(userId: number) {
   }
 
   function setWorkSettings(payload: DaySettingsFields) {
-    const finalIsOt = isDayOff(payload.dayType) ? false : payload.isOt;
+    const finalIsOt = canUseOt(payload.dayType) && payload.isOt;
     const work: Work = {
       ...state.value.todayWork,
       dayType: payload.dayType,
@@ -874,7 +874,7 @@ export function useDashboard(userId: number) {
   async function saveWeekSettings(payload: DaySettings) {
     await runAction(async () => {
       const existing = await fetchWork(userId, payload.workDate);
-      const finalIsOt = isDayOff(payload.dayType) ? false : payload.isOt;
+      const finalIsOt = canUseOt(payload.dayType) && payload.isOt;
 
       let work: Work = {
         ...existing,
